@@ -1,0 +1,35 @@
+name: Build PDF
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: alpine
+    steps:
+      - run: apk add curl tar xz cabextract github-cli
+
+      - uses: actions/checkout@v4
+
+      - name: Install fonts
+        run: |
+          curl -L -O https://downloads.sourceforge.net/corefonts/verdan32.exe -O https://downloads.sourceforge.net/corefonts/arial32.exe
+          cabextract -L -F '*.ttf' -d /usr/share/fonts verdan32.exe arial32.exe
+
+      - name: Install Typst
+        run: curl -L https://github.com/typst/typst/releases/latest/download/typst-x86_64-unknown-linux-musl.tar.xz | tar -xJ --strip-components=1 -C /usr/local/bin typst-x86_64-unknown-linux-musl/typst
+
+      - run: typst compile main.typ
+
+      - uses: actions/upload-artifact@v4
+        with:
+          path: main.pdf
+
+      - name: Release
+        if: github.ref == 'refs/heads/master'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest main.pdf --target "$GITHUB_SHA" --title main.pdf
